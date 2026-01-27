@@ -3,7 +3,7 @@
 #include "code_writer.h"
 #include "unique_label.h"
 
-CodeWriter::CodeWriter(const std::string& outFile) : out(outFile)  {
+CodeWriter::CodeWriter(const std::string& outFile, const std::string& outDbgFile) : out(outFile), outDbg(outDbgFile) {
     if (!out) {
         throw std::runtime_error("Error opening file"+outFile);
     }
@@ -15,127 +15,141 @@ CodeWriter::CodeWriter(const std::string& outFile) : out(outFile)  {
     fileName = (dot == std::string::npos) ? name : name.substr(0, dot);
 
     //inizializza SP
-    out << "//initialize stack pointer at index 256\n";
-    out << "@256\n";
-    out << "D=A\n";
-    out << "@SP\n";
-    out << "M=D\n";
+    comment("//init SP at 256");
+    emit("@256");
+    emit("D=A");
+    emit("@SP");
+    emit("M=D");
 
     writeCall("Sys.init", 0);
 
-    
 }
-
 
 UniqueLabel uniqueLabel;
 
+void CodeWriter::writeDbg(std::string fileName, int vmLine, int asmStart, int asmEnd) {
+    if(!outDbg) return;
+    // asm start == -1 nei label per inserirli nella mappa
+    if (asmStart > asmEnd && asmStart != -1) return;
+    outDbg << fileName << " " << vmLine << " " << asmStart << " " << asmEnd << "\n";
+}
+
+void CodeWriter::emit(const std::string& s) {
+    out << s << "\n";
+    asmLine++;
+}
+
+void CodeWriter::comment(const std::string& s) {
+    out << s << "\n";
+}
+
 void CodeWriter::SubToD() {
-    out << "@SP\n";
-    out << "AM=M-1\n";
-    out << "D=M\n";
-    out << "A=A-1\n";
-    out << "D=M-D\n";
+    emit("@SP");
+    emit("AM=M-1");
+    emit("D=M");
+    emit("A=A-1");
+    emit("D=M-D");
 }
 
 void CodeWriter::writeArithmetic(const std::string& command) {
     if(command == "add") {
-        out << "\n//add top two elements of stack\n";
-        out << "@SP\n";
-        out << "AM=M-1\n";
-        out << "D=M\n";
-        out << "A=A-1\n";
-        out << "M=M+D\n";
+        comment("\n//add top two elements of stack");
+        emit("@SP");
+        emit("AM=M-1");
+        emit("D=M");
+        emit("A=A-1");
+        emit("M=M+D");
     } else if(command == "sub") {
-        out << "\n//sub top two elements of stack\n";
-        out << "@SP\n";
-        out << "AM=M-1\n";
-        out << "D=M\n";
-        out << "A=A-1\n";
-        out << "M=M-D\n";
+        comment("\n//sub top two elements of stack");
+        emit("@SP");
+        emit("AM=M-1");
+        emit("D=M");
+        emit("A=A-1");
+        emit("M=M-D");
     } else if(command == "neg") {
-        out << "\n//negate top element of stack\n";
-        out << "@SP\n";
-        out << "A=M-1\n";
-        out << "M=-M\n";
+        comment("\n//negate top element of stack");
+        emit("@SP");
+        emit("A=M-1");
+        emit("M=-M");
     } else if(command == "eq") {
-        out << "\n//if top1 == top2 push -1, else push 0\n";
+        comment("\n//if top1 == top2 push -1, else push 0");
         std::string labelNum = uniqueLabel.eq_count();
         SubToD();
-        out << "@EQ_TRUE_" << labelNum << "\n";
-        out << "D;JEQ\n";
+        emit("@EQ_TRUE_" + labelNum + "");
+        emit("D;JEQ");
 
-        out << "@SP\n";
-        out << "A=M-1\n";
-        out << "M=0\n";
+        emit("@SP");
+        emit("A=M-1");
+        emit("M=0");
 
-        out << "@EQ_END_" << labelNum << "\n";
-        out << "0;JMP\n";
-        out << "(EQ_TRUE_" << labelNum << ")\n";
+        emit("@EQ_END_" + labelNum + "");
+        emit("0;JMP");
+        emit("(EQ_TRUE_" + labelNum + ")");
         
-        out << "@SP\n";
-        out << "A=M-1\n";
-        out << "M=-1\n";
+        emit("@SP");
+        emit("A=M-1");
+        emit("M=-1");
 
-        out << "(EQ_END_" << labelNum << ")\n";
+        emit("(EQ_END_" + labelNum + ")");
     } else if(command == "gt") {
-        out << "\n//if top1 > top2 push -1, else push 0\n";
+        comment("\n//if top1 > top2 push -1, else push 0");
         std::string labelNum = uniqueLabel.gt_count();
         SubToD();
-        out << "@GT_TRUE_" << labelNum << "\n";
-        out << "D;JGT\n";
+        emit("@GT_TRUE_" + labelNum + "");
+        emit("D;JGT");
 
-        out << "@SP\n";
-        out << "A=M-1\n";
-        out << "M=0\n";
+        emit("@SP");
+        emit("A=M-1");
+        emit("M=0");
 
-        out << "@GT_END_" << labelNum << "\n";
-        out << "0;JMP\n";
-        out << "(GT_TRUE_" << labelNum << ")\n";
+        emit("@GT_END_" + labelNum + "");
+        emit("0;JMP");
+        emit("(GT_TRUE_" + labelNum + ")");
 
-        out << "@SP\n";
-        out << "A=M-1\n";
-        out << "M=-1\n";
+        emit("@SP");
+        emit("A=M-1");
+        emit("M=-1");
 
-        out << "(GT_END_" << labelNum << ")\n";
+        emit("(GT_END_" + labelNum + ")");
     } else if(command == "lt") {
-        out << "\n//if top1 < top2 push -1, else push 0\n";
+        comment("\n//if top1 < top2 push -1, else push 0");
         std::string labelNum = uniqueLabel.lt_count();
         SubToD();
-        out << "@LT_TRUE_" << labelNum << "\n";
-        out << "D;JLT\n";
+        emit("@LT_TRUE_" + labelNum + "");
+        emit("D;JLT");
 
-        out << "@SP\n";
-        out << "A=M-1\n";
-        out << "M=0\n";
+        emit("@SP");
+        emit("A=M-1");
+        emit("M=0");
 
-        out << "@LT_END_" << labelNum << "\n";
-        out << "0;JMP\n";
-        out << "(LT_TRUE_" << labelNum << ")\n";
+        emit("@LT_END_" + labelNum + "");
+        emit("0;JMP");
+        emit("(LT_TRUE_" + labelNum + ")");
 
-        out << "@SP\n";
-        out << "A=M-1\n";
-        out << "M=-1\n";
+        emit("@SP");
+        emit("A=M-1");
+        emit("M=-1");
         
-        out << "(LT_END_" << labelNum << ")\n";
+        emit("(LT_END_" + labelNum + ")");
     } else if(command == "and") {
-        out << "\n//bitwise and of top two elements of stack\n";
-        out << "@SP\n";
-        out << "AM=M-1\n";
-        out << "D=M\n";
-        out << "A=A-1\n";
-        out << "M=M&D\n";
+        comment("\n//bitwise and of top two elements of stack");
+        emit("@SP");
+        emit("AM=M-1");
+        emit("D=M");
+        emit("A=A-1");
+        emit("M=M&D");
     } else if(command == "or") {
-        out << "\n//bitwise or of top two elements of stack\n";
-        out << "@SP\n";
-        out << "AM=M-1\n";
-        out << "D=M\n";
-        out << "A=A-1\n";
-        out << "M=M|D\n";
+        comment("\n//bitwise or of top two elements of stack");
+        emit("@SP");
+        emit("AM=M-1");
+        emit("D=M");
+        emit("A=A-1");
+        emit("M=M|D");
     } else if(command == "not") {
-        out << "\n//bitwise not of top element of stack\n";
-        out << "@SP\n";
-        out << "A=M-1\n";
-        out << "M=!M\n";
+        comment("\n//bitwise not of top element of stack");
+        emit("@SP");
+        emit("A=M-1");
+        emit("M=!M");
     } else {
         throw std::runtime_error("\""+command+"\" is not a valid arithmetic command");
     }
@@ -153,15 +167,15 @@ static const std::unordered_map<std::string, std::string> segments = {
 
 
 void CodeWriter::pushDToStack() {
-    out << "@SP\n";
-    out << "A=M\n";
-    out << "M=D\n";
-    out << "@SP\n";
-    out << "M=M+1\n";
+    emit("@SP");
+    emit("A=M");
+    emit("M=D");
+    emit("@SP");
+    emit("M=M+1");
 }
 
 void CodeWriter::writePush(const std::string& segment, int index) {
-    out << "\n//push " << segment << " " << std::to_string(index) << "\n";
+    comment("\n//push " + segment + " " + std::to_string(index));
 
     if(segment == "constant") {
         bool negate = false;
@@ -169,10 +183,10 @@ void CodeWriter::writePush(const std::string& segment, int index) {
             index = -index;
             negate = true;
         }
-        out << "@" << index << "\n";
-        out << "D=A\n";
+        emit("@" + std::to_string(index));
+        emit("D=A");
         if(negate) {
-            out << "D=-D\n";
+            emit("D=-D");
         }
         pushDToStack();
 
@@ -180,38 +194,38 @@ void CodeWriter::writePush(const std::string& segment, int index) {
         if(index < 0 || index > 7) {
             throw std::runtime_error("\""+std::to_string(index)+"\" is not a valid temp index");
         }
-        out << "@" << 5+index << "\n";
-        out << "D=M\n";
+        emit("@" + std::to_string(5+index));
+        emit("D=M");
         pushDToStack();
 
     } else if(segment == "pointer") {
         if (index < 0 || index > 1) {
             throw std::runtime_error("\""+std::to_string(index)+"\" is not a valid pointer index");
         }
-        out << "@" << 3+index << "\n";
-        out << "D=M\n";
+        emit("@" + std::to_string(3+index));
+        emit("D=M");
         pushDToStack();
 
     } else if(segment == "static") {
         std::string varName = fileName + "." + std::to_string(index);
-        out << "@" << varName << "\n";
-        out << "D=M\n";
+        emit("@" + varName);
+        emit("D=M");
         pushDToStack();
 
     } else if(segment == "out") {
         throw std::runtime_error("Cannot push out segment");
     } else if(segment == "keyboard") {
-        out << "@KBD\n";
-        out << "D=M\n";
+        emit("@KBD");
+        emit("D=M");
         pushDToStack();
     } else {
         auto it = segments.find(segment);
         if(it != segments.end()) {
-            out << "@" << it->second << "\n";
-            out << "D=M\n";
-            out << "@" << index << "\n";
-            out << "A=D+A\n";
-            out << "D=M\n";
+            emit("@" + it->second);
+            emit("D=M");
+            emit("@" + std::to_string(index));
+            emit("A=D+A");
+            emit("D=M");
             pushDToStack();
 
         } else {
@@ -223,13 +237,13 @@ void CodeWriter::writePush(const std::string& segment, int index) {
 
 
 void CodeWriter::popStackToD() {
-    out << "@SP\n";
-    out << "AM=M-1\n";
-    out << "D=M\n";
+    emit("@SP");
+    emit("AM=M-1");
+    emit("D=M");
 }
 
 void CodeWriter::writePop(const std::string& segment, int index) {
-    out << "\n//pop " << segment << " " << std::to_string(index) << "\n";
+    comment("\n//pop " + segment + " " + std::to_string(index));
 
     if(segment == "constant") {
         throw std::runtime_error("Cannot pop to constant segment");
@@ -240,40 +254,40 @@ void CodeWriter::writePop(const std::string& segment, int index) {
             throw std::runtime_error("\""+std::to_string(index)+"\" is not a valid temp index");
         }
         popStackToD();
-        out << "@" << 5+index << "\n";
-        out << "M=D\n";
+        emit("@" + std::to_string(5+index));
+        emit("M=D");
 
     } else if(segment == "pointer") {
         if (index < 0 || index > 1) {
             throw std::runtime_error("\""+std::to_string(index)+"\" is not a valid pointer index");
         }
         popStackToD();
-        out << "@" << 3+index << "\n";
-        out << "M=D\n";
+        emit("@" + std::to_string(3+index));
+        emit("M=D");
 
     } else if(segment == "static") {
         std::string varName = fileName + "." + std::to_string(index);
         popStackToD();
-        out << "@" << varName << "\n";
-        out << "M=D\n";
+        emit("@" + varName);
+        emit("M=D");
 
     } else if(segment == "out") {
         popStackToD();
-        out << "@STDOUT\n";
-        out << "M=D\n";
+        emit("@STDOUT");
+        emit("M=D");
     } else {
         auto it = segments.find(segment);
         if(it != segments.end()) {
-            out << "@" << it->second << "\n";
-            out << "D=M\n";
-            out << "@" << index << "\n";
-            out << "D=D+A\n";
-            out << "@R13\n";
-            out << "M=D\n";
+            emit("@" + it->second);
+            emit("D=M");
+            emit("@" + std::to_string(index));
+            emit("D=D+A");
+            emit("@R13");
+            emit("M=D");
             popStackToD();
-            out << "@R13\n";
-            out << "A=M\n";
-            out << "M=D\n";
+            emit("@R13");
+            emit("A=M");
+            emit("M=D");
 
         } else {
             throw std::runtime_error("\""+segment+"\" is not a valid segment");
@@ -283,31 +297,31 @@ void CodeWriter::writePop(const std::string& segment, int index) {
 
 
 void CodeWriter::writeInc(const std::string& segment, int index) {
-    out << "\n//Inc " << segment << " " << std::to_string(index) << "\n";
+    comment("\n//Inc " + segment + " " + std::to_string(index));
     if(segment == "constant") {
-        std::runtime_error("Cannot inc constant segment");
+        throw std::runtime_error("Cannot inc constant segment");
     } else if(segment == "temp") {
         if(index < 0 || index > 7) {
             throw std::runtime_error("\""+std::to_string(index)+"\" is not a valid temp index");
         }
-        out << "@" << 5+index << "\n";
-        out << "M=M+1\n";
+        emit("@" + std::to_string(5+index));
+        emit("M=M+1");
 
     } else if(segment == "pointer") {
         if (index < 0 || index > 1) {
             throw std::runtime_error("\""+std::to_string(index)+"\" is not a valid pointer index");
         }
-        out << "@" << 3+index << "\n";
-        out << "M=M+1\n";
+        emit("@" + std::to_string(3+index));
+        emit("M=M+1");
 
     } else if(segment == "static") {
         std::string varName = fileName + "." + std::to_string(index);
-        out << "@" << varName << "\n";
-        out << "M=M+1\n";
+        emit("@" + varName);
+        emit("M=M+1");
 
     } else if(segment == "out") {
-        out << "@STDOUT\n";
-        out << "M=M+1\n";
+        emit("@STDOUT");
+        emit("M=M+1");
 
     } else if(segment == "keyboard") {
         throw std::runtime_error("Cannot inc keyboard segment");
@@ -315,11 +329,11 @@ void CodeWriter::writeInc(const std::string& segment, int index) {
     } else {
         auto it = segments.find(segment);
         if(it != segments.end()) {
-            out << "@" << it->second << "\n";
-            out << "D=M\n";
-            out << "@" << index << "\n";
-            out << "A=D+A\n";
-            out << "M=M+1\n";
+            emit("@" + it->second);
+            emit("D=M");
+            emit("@" + std::to_string(index));
+            emit("A=D+A");
+            emit("M=M+1");
 
         } else {
             throw std::runtime_error("\""+segment+"\" is not a valid segment");
@@ -328,31 +342,31 @@ void CodeWriter::writeInc(const std::string& segment, int index) {
 }
 
 void CodeWriter::writeDec(const std::string& segment, int index) {
-    out << "\n//Dec " << segment << " " << std::to_string(index) << "\n";
+    comment("\n//Dec " + segment + " " + std::to_string(index));
         if(segment == "constant") {
-        std::runtime_error("Cannot dec constant segment");
+        throw std::runtime_error("Cannot dec constant segment");
     } else if(segment == "temp") {
         if(index < 0 || index > 7) {
             throw std::runtime_error("\""+std::to_string(index)+"\" is not a valid temp index");
         }
-        out << "@" << 5+index << "\n";
-        out << "M=M-1\n";
+        emit("@" + std::to_string(5+index));
+        emit("M=M-1");
 
     } else if(segment == "pointer") {
         if (index < 0 || index > 1) {
             throw std::runtime_error("\""+std::to_string(index)+"\" is not a valid pointer index");
         }
-        out << "@" << 3+index << "\n";
-        out << "M=M-1\n";
+        emit("@" + std::to_string(3+index));
+        emit("M=M-1");
 
     } else if(segment == "static") {
         std::string varName = fileName + "." + std::to_string(index);
-        out << "@" << varName << "\n";
-        out << "M=M-1\n";
+        emit("@" + varName);
+        emit("M=M-1");
 
     } else if(segment == "out") {
-        out << "@STDOUT\n";
-        out << "M=M-1\n";
+        emit("@STDOUT");
+        emit("M=M-1");
 
     } else if(segment == "keyboard") {
         throw std::runtime_error("Cannot dec keyboard segment");
@@ -360,11 +374,11 @@ void CodeWriter::writeDec(const std::string& segment, int index) {
     } else {
         auto it = segments.find(segment);
         if(it != segments.end()) {
-            out << "@" << it->second << "\n";
-            out << "D=M\n";
-            out << "@" << index << "\n";
-            out << "A=D+A\n";
-            out << "M=M-1\n";
+            emit("@" + it->second);
+            emit("D=M");
+            emit("@" + std::to_string(index));
+            emit("A=D+A");
+            emit("M=M-1");
 
         } else {
             throw std::runtime_error("\""+segment+"\" is not a valid segment");
@@ -384,19 +398,19 @@ void CodeWriter::writeLabel(const std::string& symbol) {
         }
     }
 
-    out << "\n(" << symbol << ")\n";
+    comment("(" + symbol + ")");
 }
 
 void CodeWriter::writeGoto(const std::string& symbol) {
-    out << "\n@" << symbol << "\n";
-    out << "0;JMP\n";
+    emit("@" + symbol);
+    emit("0;JMP");
 }
 
 void CodeWriter::writeIfGoto(const std::string& symbol) {
-    out << "\n";
+    comment("");
     popStackToD();
-    out << "@" << symbol << "\n";
-    out << "D;JNE\n";
+    emit("@" + symbol);
+    emit("D;JNE");
 }
 
 void CodeWriter::writeFunction(const std::string& f, int nVars) {
@@ -404,10 +418,10 @@ void CodeWriter::writeFunction(const std::string& f, int nVars) {
         throw std::runtime_error("Negative number of vars");
     }
 
-    out << "\n// function " << f << "" << nVars;
+    comment("\n// function " + f + "" + std::to_string(nVars));
     writeLabel(f);
 
-    out << "D=0\n";
+    emit("D=0");
     for(int i = 0; i < nVars; i++) {
         pushDToStack();
     }
@@ -418,82 +432,82 @@ void CodeWriter::writeCall(const std::string& f, int nArgs) {
         throw std::runtime_error("Negative number of args");
     }
 
-    out << "\n// call function " << f << "" << nArgs << "\n";
+    comment("\n// call function " + f + "" + std::to_string(nArgs));
     std::string labelNum = uniqueLabel.ret_count();
-    out << "@RET_" << labelNum << "\n";
-    out << "D=A\n";
+    emit("@RET_" + labelNum);
+    emit("D=A");
     pushDToStack();
 
-    out << "\n// push LCL ARG THIS THAT\n";
-    const char* segments[] = {"LCL", "ARG", "THIS", "THAT"};
+    comment("\n// push LCL ARG THIS THAT");
+    const std::string segments[] = {"LCL", "ARG", "THIS", "THAT"};
     for (auto s : segments) {
-        out << "@" << s << "\n";
-        out << "D=M\n";
+        emit("@" + s);
+        emit("D=M");
         pushDToStack();
     }
 
-    out << "\n// ARG = SP - nArgs - 5\n";
-    out << "@SP\n";
-    out << "D=M\n";
-    out << "@" << (nArgs+5) << "\n";
-    out << "D=D-A\n";
-    out << "@ARG\n";
-    out << "M=D\n";
+    // ARG = SP - nArgs - 5
+    emit("@SP");
+    emit("D=M");
+    emit("@" + std::to_string(nArgs+5));
+    emit("D=D-A");
+    emit("@ARG");
+    emit("M=D");
 
-    out << "\n// LCL = SP\n";
-    out << "@SP\n";
-    out << "D=M\n";
-    out << "@LCL\n";
-    out << "M=D\n";
+    // LCL = SP
+    emit("@SP");
+    emit("D=M");
+    emit("@LCL");
+    emit("M=D");
     
-    out << "\n// goto function \n";
-    out << "@" << f << "\n";
-    out << "0;JMP\n";
+    // goto function
+    emit("@" + f);
+    emit("0;JMP");
 
-    out << "\n// return label \n";
+    // return label
     writeLabel("RET_"+labelNum);
 }
 
 void CodeWriter::writeReturn() {
-    out << "\n// return \n";
+    comment("\n// return");
     // FRAME (R13) = LCL
-    out << "@LCL\n";
-    out << "D=M\n";
-    out << "@R13\n";
-    out << "M=D\n";
+    emit("@LCL");
+    emit("D=M");
+    emit("@R13");
+    emit("M=D");
     
     // RET (R14) = *(FRAME-5)
-    out << "@5\n";
-    out << "A=D-A\n";
-    out << "D=M\n";
-    out << "@R14\n";
-    out << "M=D\n";
+    emit("@5");
+    emit("A=D-A");
+    emit("D=M");
+    emit("@R14");
+    emit("M=D");
     
     // *ARG = pop()
     popStackToD();
-    out << "@ARG\n";
-    out << "A=M\n";
-    out << "M=D\n";
+    emit("@ARG");
+    emit("A=M");
+    emit("M=D");
     
     // SP = ARG + 1
-    out << "@ARG\n";
-    out << "D=M+1\n";
-    out << "@SP\n";
-    out << "M=D\n";
+    emit("@ARG");
+    emit("D=M+1");
+    emit("@SP");
+    emit("M=D");
 
     // restore THAT, THIS, ARG, LCL
-    const char* segments[] = {"THAT", "THIS", "ARG", "LCL"};
+    const std::string segments[] = {"THAT", "THIS", "ARG", "LCL"};
     for(int i = 0; i < 4; i++) {
-        out << "@R13\n";
-        out << "D=M\n";
-        out << "@" << (i+1) << "\n";
-        out << "A=D-A\n";
-        out << "D=M\n";
-        out << "@" << segments[i] << "\n";
-        out << "M=D\n";
+        emit("@R13");
+        emit("D=M");
+        emit("@" + std::to_string(i+1));
+        emit("A=D-A");
+        emit("D=M");
+        emit("@" + segments[i]);
+        emit("M=D");
     }
     
-    out << "@R14\n";
-    out << "A=M\n";
-    out << "0;JMP\n";
+    emit("@R14");
+    emit("A=M");
+    emit("0;JMP");
 }

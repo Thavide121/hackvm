@@ -6,14 +6,19 @@
 #include "log.h"
 using namespace std;
 
+// TODO controlla vmdbg, devi togliere gli spazi dall asm credo
+// TODO vmdbg è di uno indietro nel count dell'asm
+// TODO cosa fare con le prime 52 righe di bootstrap
+
 int main(int argc, char* argv[]) {
     // controllo parametri
     if(argc < 2) {
-        cerr << "Uso: hackvm <input> [other_inputs] [-o output]\n";
+        cerr << "Uso: hackvm <input> [other_inputs] [-o output] [-dbg] \n";
         return 1;
     }
 
     string outputFile = "output";
+    bool debug = false;
 
     // cerca -o tra gli argomenti
     int outArgIndex = argc;
@@ -24,9 +29,12 @@ int main(int argc, char* argv[]) {
             outputFile = argv[i+1];
             i++;
         }
+        if(arg == "-dbg") {
+            debug = true;
+        }
     }
 
-    CodeWriter codeWriter(outputFile+".asm");
+    CodeWriter codeWriter(outputFile+".asm", !debug ? "" : outputFile+".vmdbg");
     
     for(int i = 1; i < outArgIndex; i++) {
         string inputFile = argv[i];
@@ -44,6 +52,9 @@ int main(int argc, char* argv[]) {
                     vmParser.advance();
                     continue;
                 }
+
+                int vmLine = vmParser.currentLineIndex();
+                int beginLineAsm = codeWriter.getCurrentAsmLine();
 
                 VMCommandType commandType = vmParser.commandType();
                 switch (commandType)
@@ -65,6 +76,7 @@ int main(int argc, char* argv[]) {
                         break;
                     case VMCommandType::LABEL:
                         codeWriter.writeLabel(vmParser.arg1());
+                        codeWriter.writeDbg(inputFile, vmLine, -1, -1);
                         break;
                     case VMCommandType::GOTO:
                         codeWriter.writeGoto(vmParser.arg1());
@@ -83,6 +95,9 @@ int main(int argc, char* argv[]) {
                         break;
                 }
                 
+                int endAsmLine = codeWriter.getCurrentAsmLine() - 1;
+                codeWriter.writeDbg(inputFile, vmLine, beginLineAsm, endAsmLine);
+
                 vmParser.advance();
             } while(vmParser.hasMoreCommands());
 
