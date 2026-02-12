@@ -1,5 +1,6 @@
 #include <unordered_map>
 #include <unordered_set>
+#include <filesystem>
 #include "code_writer.h"
 #include "unique_label.h"
 
@@ -31,7 +32,10 @@ void CodeWriter::writeDbg(std::string fileName, int vmLine, int asmStart, int as
     if(!outDbg) return;
     // asm start == -1 nei label per inserirli nella mappa
     if (asmStart > asmEnd && asmStart != -1) return;
-    outDbg << fileName << " " << vmLine << " " << asmStart << " " << asmEnd << "\n";
+    
+    std::filesystem::path p(fileName);
+    std::string baseName = p.stem().string();
+    outDbg << baseName << " " << vmLine << " " << asmStart << " " << asmEnd << "\n";
 }
 
 void CodeWriter::emit(const std::string& s) {
